@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>웹 오목 게임</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #f4f4f9;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+
+        .status-container {
+            margin-bottom: 15px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .stone-indicator {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            display: inline-block;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+
+        .black-stone { background-color: #000; }
+        .white-stone { background-color: #fff; border: 1px solid #ccc; }
+
+        #board {
+            background-color: #e3a857;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        .controls {
+            margin-top: 20px;
+        }
+
+        button {
+            padding: 10px 20px;
+            font-size: 1rem;
+            font-weight: bold;
+            color: white;
+            background-color: #4CAF50;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            transition: background-color 0.2s, transform 0.1s;
+        }
+
+        button:hover {
+            background-color: #45a049;
+        }
+
+        button:active {
+            transform: scale(0.98);
+        }
+    </style>
+</head>
+<body>
+
+    <h1>오목 (Omok)</h1>
+    
+    <div class="status-container">
+        <span>현재 차례: </span>
+        <span id="turn-indicator" class="stone-indicator black-stone"></span>
+        <span id="status-text">흑돌의 차례입니다.</span>
+    </div>
+
+    <canvas id="board" width="600" height="600"></canvas>
+
+    <div class="controls">
+        <button onclick="resetGame()">게임 다시 시작</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('board');
+        const ctx = canvas.getContext('2d');
+        const statusText = document.getElementById('status-text');
+        const turnIndicator = document.getElementById('turn-indicator');
+
+        const BOARD_SIZE = 15; // 15x15 오목판
+        const PADDING = 30; // 여백
+        const CELL_SIZE = (canvas.width - PADDING * 2) / (BOARD_SIZE - 1);
+
+        let boardState = []; // 0: 빈칸, 1: 흑돌, 2: 백돌
+        let currentPlayer = 1; // 1: 흑, 2: 백
+        let isGameOver = false;
+
+        // 게임 초기화
+        function initGame() {
+            boardState = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(0));
+            currentPlayer = 1;
+            isGameOver = false;
+            updateStatusText();
+            drawBoard();
+        }
+
+        // 바둑판 그리기
+        function drawBoard() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 격자선 그리기
+            ctx.beginPath();
+            ctx.strokeStyle = '#333';
+            ctx.lineWidth = 1;
+
+            for (let i = 0; i < BOARD_SIZE; i++) {
+                // 세로선
+                ctx.moveTo(PADDING + i * CELL_SIZE, PADDING);
+                ctx.lineTo(PADDING + i * CELL_SIZE, canvas.height - PADDING);
+                // 가로선
+                ctx.moveTo(PADDING, PADDING + i * CELL_SIZE);
+                ctx.lineTo(canvas.width - PADDING, PADDING + i * CELL_SIZE);
+            }
+            ctx.stroke();
+
+            // 화점(Star points) 그리기 (15x15 기준 5개 포인트)
+            const starPoints = [3, 7, 11];
+            ctx.fillStyle = '#333';
+            for (let x of starPoints) {
+                for (let y of starPoints) {
+                    ctx.beginPath();
+                    ctx.arc(PADDING + x * CELL_SIZE, PADDING + y * CELL_SIZE, 4, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+
+            // 돌 그리기
+            for (let r = 0; r < BOARD_SIZE; r++) {
+                for (let c = 0; c < BOARD_SIZE; c++) {
+                    if (boardState[r][c] !== 0) {
+                        drawStone(r, c, boardState[r][c]);
+                    }
+                }
+            }
+        }
+
+        // 돌 그리기 함수
+        function drawStone(row, col, player) {
+            const x = PADDING + col * CELL_SIZE;
+            const y = PADDING + row * CELL_SIZE;
+
+            ctx.beginPath();
+            ctx.arc(x, y, CELL_SIZE * 0.4, 0, Math.PI * 2);
+            
+            // 입체감을 위한 그라데이션
+            const gradient = ctx.createRadialGradient(
+                x - 2, y - 2, CELL_SIZE * 0.05,
+                x, y, CELL_SIZE * 0.4
+            );
+
+            if (player === 1) { // 흑돌
+                gradient.addColorStop(0, '#666');
+                gradient.addColorStop(1, '#000');
+            } else { // 백돌
+                gradient.addColorStop(0, '#fff');
+                gradient.addColorStop(1, '#ccc');
+            }
+
+            ctx.fillStyle = gradient;
+            ctx.fill();
+            ctx.strokeStyle = player === 1 ? '#000' : '#aaa';
+            ctx.stroke();
+        }
+
+        // 클릭 이벤트 핸들러
+        canvas.addEventListener('click', (e) => {
+            if (isGameOver) return;
+
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+
+            // 가장 가까운 교차점 계산
+            const col = Math.round((x - PADDING) / CELL_SIZE);
+            const row = Math.round((y - PADDING) / CELL_SIZE);
+
+            // 판 내부 클릭 확인 및 착수 여부 확인
+            if (row >= 0 && row < BOARD_SIZE && col >= 0 && col < BOARD_SIZE) {
+                if (boardState[row][col] === 0) {
+                    boardState[row][col] = currentPlayer;
+                    drawBoard();
+
+                    if (checkWin(row, col, currentPlayer)) {
+                        const winner = currentPlayer === 1 ? '흑돌' : '백돌';
+                        statusText.textContent = `${winner}의 승리입니다! 🎉`;
+                        isGameOver = true;
+                    } else {
+                        currentPlayer = currentPlayer === 1 ? 2 : 1;
+                        updateStatusText();
+                    }
+                }
+            }
+        });
+
+        // 승리 조건 검사 (가로, 세로, 대각선 2방향)
+        function checkWin(row, col, player) {
+            const directions = [
+                [[0, 1], [0, -1]],   // 가로
+                [[1, 0], [-1, 0]],   // 세로
+                [[1, 1], [-1, -1]],  // 대각선 (↘ ↖)
+                [[1, -1], [-1, 1]]   // 대각선 (↙ ↗)
+            ];
+
+            for (let dir of directions) {
+                let count = 1;
+
+                for (let [dr, dc] of dir) {
+                    let r = row + dr;
+                    let c = col + dc;
+
+                    while (r >= 0 && r < BOARD_SIZE && c >= 0 && c < BOARD_SIZE && boardState[r][c] === player) {
+                        count++;
+                        r += dr;
+                        c += dc;
+                    }
+                }
+
+                if (count >= 5) return true;
+            }
+
+            return false;
+        }
+
+        // 상태 표시 업데이트
+        function updateStatusText() {
+            if (currentPlayer === 1) {
+                turnIndicator.className = 'stone-indicator black-stone';
+                statusText.textContent = '흑돌의 차례입니다.';
+            } else {
+                turnIndicator.className = 'stone-indicator white-stone';
+                statusText.textContent = '백돌의 차례입니다.';
+            }
+        }
+
+        // 게임 리셋
+        function resetGame() {
+            initGame();
+        }
+
+        // 게임 시작
+        initGame();
+    </script>
+</body>
+</html>
